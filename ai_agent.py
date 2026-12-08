@@ -47,6 +47,8 @@ class InfomentorAIAgent:
                 raise ValueError("GEMINI_API_KEY or OPENAI_API_KEY is required for InfomentorAIAgent")
             self.model = model or os.environ.get("GEMINI_MODEL", "models/gemini-flash-latest")
             self.endpoint = f"https://generativelanguage.googleapis.com/v1beta/{self.model}:generateContent?key={self.api_key}"
+            raw_budget = os.environ.get("GEMINI_THINKING_BUDGET", "2048").strip()
+            self.thinking_budget = int(raw_budget) if raw_budget else 2048
 
     def _call_llm(self, prompt: str) -> str:
         """Executes the prompt against the configured LLM provider (OpenAI or Gemini)"""
@@ -67,7 +69,7 @@ class InfomentorAIAgent:
             url = f"{self.base_url}/chat/completions"
             for attempt in range(3):
                 try:
-                    resp = requests.post(url, headers=headers, json=payload, timeout=120)
+                    resp = requests.post(url, headers=headers, json=payload, timeout=(15, 180))
                     if resp.status_code == 200:
                         data = resp.json()
                         return data.get("choices", [{}])[0].get("message", {}).get("content", "{}")
@@ -80,22 +82,36 @@ class InfomentorAIAgent:
                     time.sleep(3)
         else:
             # Gemini provider
+            gen_config: Dict[str, Any] = {
+                "response_mime_type": "application/json",
+                "temperature": 0.2,
+            }
+            if self.thinking_budget >= 0:
+                gen_config["thinkingConfig"] = {"thinkingBudget": self.thinking_budget}
             payload = {
                 "contents": [{"parts": [{"text": prompt}]}],
-                "generationConfig": {
-                    "response_mime_type": "application/json",
-                    "temperature": 0.2
-                }
+                "generationConfig": gen_config,
             }
             for attempt in range(3):
                 try:
-                    resp = requests.post(self.endpoint, json=payload, timeout=120)
+                    resp = requests.post(self.endpoint, json=payload, timeout=(15, 180))
                     if resp.status_code == 200:
                         data = resp.json()
                         candidates = data.get("candidates", [])
                         if not candidates:
                             return "{}"
-                        return candidates[0].get("content", {}).get("parts", [{}])[0].get("text", "{}")
+                        parts = candidates[0].get("content", {}).get("parts", [])
+                        text_parts = [p.get("text", "") for p in parts if not p.get("thought") and "text" in p]
+                        if text_parts:
+                            return text_parts[-1]
+                        return parts[-1].get("text", "{}") if parts else "{}"
+                    elif (
+                        resp.status_code == 400
+                        and "thinking" in resp.text.lower()
+                        and "thinkingConfig" in payload["generationConfig"]
+                    ):
+                        payload["generationConfig"].pop("thinkingConfig", None)
+                        continue
                     else:
                         raise RuntimeError(f"Gemini API error {resp.status_code}: {resp.text}")
                 except Exception as ex:

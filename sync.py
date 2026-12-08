@@ -211,18 +211,21 @@ def run_sync(child_filter: str = None, dry_run: bool = False, days_ahead: int = 
 
         # AI Synthesis (with timetable slotting & message precedence)
         print(f"   🧠 Synthesizing with Gemini AI Agent ({len(sched_for_ai)} schedule days in prompt)...")
-        synthesized = ai_agent.synthesize_events(
-            child_name=f"{first_name} {parts[0]}" if len(parts) > 1 else first_name,
-            calendar_entries=cal_entries,
-            uols=uols[:5],
-            messages=raw_msgs,
-            schedule_by_day=sched_for_ai,
-            emails=school_emails
-        )
-
-        # Post-filter synthesized events
-        synthesized = [ev for ev in synthesized if not is_excluded(ev.get("summary", ""))]
-        print(f"   ✨ Generated {len(synthesized)} synthesized events for {first_name}.")
+        try:
+            synthesized = ai_agent.synthesize_events(
+                child_name=f"{first_name} {parts[0]}" if len(parts) > 1 else first_name,
+                calendar_entries=cal_entries,
+                uols=uols[:5],
+                messages=raw_msgs,
+                schedule_by_day=sched_for_ai,
+                emails=school_emails
+            )
+            # Post-filter synthesized events
+            synthesized = [ev for ev in synthesized if not is_excluded(ev.get("summary", ""))]
+            print(f"   ✨ Generated {len(synthesized)} synthesized events for {first_name}.")
+        except Exception as ex:
+            print(f"   ❌ AI synthesis failed for {first_name}: {ex} (continuing with schedule & remaining children)")
+            synthesized = []
 
         # School day overview events (Skolstart & Sluttid med dagens schema)
         school_day_events = []
