@@ -175,6 +175,10 @@ def run_sync(child_filter: str = None, dry_run: bool = False, days_ahead: int = 
                 m.update(detail)
         print(f"      Fetched {len(raw_msgs)} recent messages with bodies.")
 
+        print("   📥 Fetching news/weekly letters...")
+        raw_news = client.get_news()[:5]
+        print(f"      Found {len(raw_news)} recent news items.")
+
         # Fetch timetable schedule
         print("   📥 Fetching timetable schedule...")
         raw_schedule = client.get_schedule(start_date, end_date)
@@ -218,7 +222,8 @@ def run_sync(child_filter: str = None, dry_run: bool = False, days_ahead: int = 
                 uols=uols[:5],
                 messages=raw_msgs,
                 schedule_by_day=sched_for_ai,
-                emails=school_emails
+                emails=school_emails,
+                news=raw_news
             )
             # Post-filter synthesized events
             synthesized = [ev for ev in synthesized if not is_excluded(ev.get("summary", ""))]

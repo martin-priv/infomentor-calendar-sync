@@ -129,7 +129,8 @@ class InfomentorAIAgent:
         messages: List[Dict[str, Any]],
         existing_calendar_events: Optional[List[Dict[str, Any]]] = None,
         schedule_by_day: Optional[Dict[str, List[str]]] = None,
-        emails: Optional[List[Dict[str, Any]]] = None
+        emails: Optional[List[Dict[str, Any]]] = None,
+        news: Optional[List[Dict[str, Any]]] = None
     ) -> List[Dict[str, Any]]:
         """
         Synthesizes raw calendar events, UOL study plans, teacher messages, school emails, and daily timetables
@@ -192,6 +193,17 @@ class InfomentorAIAgent:
                     "body": (em.get("body") or "")[:2500]
                 })
 
+        clean_news = []
+        if news:
+            for n in news[:5]:
+                clean_news.append({
+                    "id": n.get("id"),
+                    "title": n.get("title"),
+                    "published": n.get("publishedDateString") or n.get("publishedDate"),
+                    "author": n.get("publishedBy"),
+                    "content": clean_html(n.get("content", ""))[:2000]
+                })
+
         # Extract first name cleanly (handles "Efternamn, Förnamn" as well as "Förnamn Efternamn")
         if "," in child_name:
             first_name = child_name.split(",")[1].strip()
@@ -216,6 +228,9 @@ INDATA FRÅN SKOLA OCH INFOMENTOR:
 
 5. E-POST OCH VECKOBREV FRÅN SKOLAN (viktiga utskick och information om schemabrytande dagar, provgrupper, gymnasiemässa etc):
 {json.dumps(clean_emails, ensure_ascii=False, indent=2)}
+
+6. INFORMATION / NYHETER & VECKOBREV FRÅN INFOMENTOR (ta ENDAST med sådant som gäller barnen specifikt, utflykter, händelser i veckan eller avvikande tider; ignorera generell information utan kalenderrelevans, t.ex. allmänna rektorsbrev, "tack för dessa år"-inlägg eller liknande):
+{json.dumps(clean_news, ensure_ascii=False, indent=2)}
 
 UPPGIFT:
 Skapa en sammanhållen, berikad lista av kalenderhändelser att synka till Google Calendar.
